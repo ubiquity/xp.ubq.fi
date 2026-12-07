@@ -3,7 +3,7 @@
 ## Checklist
 
 - [x] Read repository guidance, inventory workflows, and collect public job timings.
-- [ ] Establish the locally runnable verification commands.
+- [x] Establish the locally runnable verification commands.
 - [ ] Add an always-reported, path-gated PR workflow.
 - [ ] Limit automatic deploys to deploy-relevant changes and bound runner time.
 - [ ] Validate workflow syntax, gating, and verification locally.
@@ -21,3 +21,9 @@ The starting revision is `b78c352` on `development`. There is no `AGENTS.md` in 
 Unauthenticated `curl` to the public Actions runs endpoint returned HTTP 200 and ten runs. Job and step times came from the public jobs endpoints. [Run list](https://api.github.com/repos/ubiquity/xp.ubq.fi/actions/runs?per_page=30) · [PR check job](https://api.github.com/repos/ubiquity/xp.ubq.fi/actions/runs/44200674405/jobs) · [Deploy jobs](https://api.github.com/repos/ubiquity/xp.ubq.fi/actions/runs/38306120349/jobs) · [Deploy job on the starting revision](https://api.github.com/repos/ubiquity/xp.ubq.fi/actions/runs/38306447283/jobs) · [Historical CI workflow](https://github.com/ubiquity/xp.ubq.fi/blob/5f24f205b523188410fe4a4502c3c5b8d56d3050/.github/workflows/ci.yml)
 
 The manual workflow example `.github/reference-workflows/collect-results.yml` is outside GitHub's workflow directory and has no CI runner cost here. It describes a matrix job to generate reward data and a dependent job to aggregate artifacts and optionally send a notification, both on `ubuntu-latest`. The older Deno Deploy runs in the API belong to a retired workflow.
+
+## Verification available on the starting revision
+
+- `bun install --frozen-lockfile` and the Bun and Deno builds succeeded using Bun 1.4.0 and Deno 2.9.8. A clean checkout also assembled Cloudflare assets and passed a dry run under Wrangler 4.20.3.
+- `bun run check` reproduced the missing-script failure. The restored PR job uses the frontend build, Cloudflare asset assembly, and Wrangler dry run as real checks. It verifies that both esbuild bundles exist and are nonempty because the existing build script logs build errors without making them fatal.
+- `bun test` ran both existing test files against the starting revision. The download test imports an export removed from `src/download-artifacts.ts`. The live artifact test requires GitHub credentials and an upstream artifact that the public listing did not contain. `bun run tsc --noEmit` also reported pre-existing errors, including missing dependencies, Deno types, and the removed export. None of these commands was running in a tracked workflow. The existing tests and type-check command are preserved. Wiring the full Bun suite into a green PR gate requires fixes outside the permitted CI paths and a working way to supply the live artifact. No affected-test command is used.
