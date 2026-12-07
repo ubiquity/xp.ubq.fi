@@ -27,6 +27,13 @@ export type CommentScoreDetails = {
   relevance?: number;
 };
 
+/** Metadata attached by the artifact producer, before ZIP/upload. */
+export type XPEventMetadata = {
+  timestamp: string;
+  node_id: string;
+  url: string;
+};
+
 export type ContributorAnalytics = {
   userId: number;
   total: number;
@@ -34,11 +41,14 @@ export type ContributorAnalytics = {
     reward: number;
     multiplier: number;
     timestamp: string; // Required ISO 8601 string
+    node_id?: string; // Optional only for legacy artifacts
+    url?: string;
   } | null;
   comments: Array<{
     id: number;
     content?: string; // Add optional content field
     timestamp: string; // Required ISO 8601 string
+    node_id?: string; // Optional only for legacy artifacts
     score: CommentScoreDetails; // Use the detailed score type
     url?: string; // Optional URL for the comment
     commentType?: string; // Optional type of comment (e.g., ISSUE_AUTHOR)
@@ -49,6 +59,9 @@ export type ContributorAnalytics = {
       effect: { addition: number; deletion: number };
       reward: number;
       priority: number;
+      timestamp?: string; // Optional only for legacy artifacts
+      node_id?: string;
+      url?: string;
     }>;
     url?: string; // Optional URL for the review context
   }>;
@@ -70,6 +83,7 @@ export type TimeSeriesDataPoint = {
   repo: string;
   issueOrPr: string;
   eventType: string; // e.g., 'task', 'comment', 'ISSUE_AUTHOR'
+  node_id?: string; // GitHub node of the specific XP event
   url?: string; // Optional URL for the event
   scoreDetails?: CommentScoreDetails; // Optional detailed score info
   contentPreview?: string; // Optional preview of comment content
@@ -284,7 +298,7 @@ export function getTimeSeriesData(
 
         // Handle task event
         if (analytics.task != null) {
-          const { timestamp, reward } = analytics.task;
+          const { timestamp, reward, node_id, url } = analytics.task;
           if (timestamp && !isNaN(new Date(timestamp).getTime())) {
             entry.series.push({
               time: timestamp,
@@ -292,6 +306,8 @@ export function getTimeSeriesData(
               repo,
               issueOrPr,
               eventType: 'task',
+              node_id,
+              url,
             });
           } else {
             console.warn(`Invalid task timestamp for contributor "${contributor}" in issue "${repo}#${issueOrPr}"`);
@@ -301,7 +317,7 @@ export function getTimeSeriesData(
         // Handle comment events
         const comments = Array.isArray(analytics.comments) ? analytics.comments : [];
         for (const comment of comments) {
-          const { timestamp, score, id, url, commentType, content } = comment;
+          const { timestamp, score, id, node_id, url, commentType, content } = comment;
           if (timestamp && !isNaN(new Date(timestamp).getTime())) {
             let contentPreview: string | undefined = undefined;
             if (content && typeof content === 'string') {
@@ -315,6 +331,7 @@ export function getTimeSeriesData(
               repo,
               issueOrPr,
               eventType: commentType || 'comment',
+              node_id,
               url: url,
               scoreDetails: score,
               contentPreview: contentPreview
@@ -327,16 +344,9 @@ export function getTimeSeriesData(
         // Handle review rewards events
         const reviewRewards = Array.isArray(analytics.reviewRewards) ? analytics.reviewRewards : [];
         for (const rewardGroup of reviewRewards) {
-          const groupUrl = rewardGroup.url;
           if (Array.isArray(rewardGroup.reviews)) {
             for (const review of rewardGroup.reviews) {
-              let eventTimestamp = analytics.task?.timestamp; // Approximate with task time
-              if (!eventTimestamp && comments.length > 0) {
-                  const latestCommentTime = Math.max(...comments.filter(c => c.timestamp && !isNaN(new Date(c.timestamp).getTime())).map(c => new Date(c.timestamp).getTime()));
-                  if (isFinite(latestCommentTime)) {
-                      eventTimestamp = new Date(latestCommentTime).toISOString();
-                  }
-              }
+              const eventTimestamp = review.timestamp;
 
               if (eventTimestamp && !isNaN(new Date(eventTimestamp).getTime())) {
                 entry.series.push({
@@ -345,7 +355,8 @@ export function getTimeSeriesData(
                   repo,
                   issueOrPr,
                   eventType: 'REVIEW_REWARD',
-                  url: groupUrl,
+                  node_id: review.node_id,
+                  url: review.url,
                   contentPreview: `Review Reward: +${review.effect?.addition ?? 0}/-${review.effect?.deletion ?? 0} lines`
                 });
               } else {
