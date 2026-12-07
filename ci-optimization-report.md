@@ -5,7 +5,7 @@
 - [x] Read repository guidance, inventory workflows, and collect public job timings.
 - [x] Establish the locally runnable verification commands.
 - [x] Add an always-reported, path-gated PR workflow.
-- [ ] Limit automatic deploys to deploy-relevant changes and bound runner time.
+- [x] Limit automatic deploys to deploy-relevant changes and bound runner time.
 - [ ] Validate workflow syntax, gating, and verification locally.
 - [ ] Record the savings estimate and owner follow-up.
 
@@ -33,3 +33,7 @@ The manual workflow example `.github/reference-workflows/collect-results.yml` is
 `CI` starts for pull requests, including drafts, and pushes to `development`. Feature-branch and tag pushes are outside the trigger. The workflow cancels superseded runs for the same PR or branch. The `changes` job always starts and checks the PR head against its merge base, or compares the before and after commits for a push. It ignores changes confined to the root README, Markdown under `docs/`, and this report. Any other path or failed diff causes `check` to run. The diff treats renames as deletion plus addition and handles filenames containing newlines. The stable `check` job reports as skipped when the diff only contains documentation. `check` runs the same full build and deploy dry run on both event types.
 
 Both jobs use `ubuntu-latest`. `changes` has a three-minute timeout and fetches full history for the diff. `check` has a five-minute timeout and uses a shallow checkout. Both discard checkout credentials. The dependency caches keep downloaded packages keyed by platform, toolchain, and the applicable lockfiles. The install, build, and Wrangler steps run on every eligible job, including cache hits.
+
+## Deploy
+
+Automatic Cloudflare runs skip pushes confined to the root README, the existing project docs, and this report. The deploy filter enumerates these nine paths so a 300-file GitHub filter window cannot consist entirely of ignored paths on a mixed push. Manual dispatch always remains available. Automatic and manual deploys share a concurrency group that lets the active run finish. GitHub can supersede a pending run in this group. The `deploy` job uses a shallow checkout without persisted credentials, a ten-minute timeout on `ubuntu-latest`, and the same download caches as `check`. The install, build, asset assembly, publishing command, Wrangler version, and credential conditions match the starting workflow.
