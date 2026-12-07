@@ -37,7 +37,8 @@ jobs:
 
           changed_files=$(mktemp)
           trap 'rm -f "$changed_files"' EXIT
-          if ! git diff --name-only --no-renames -z "$comparison" -- > "$changed_files"; then
+          if [[ -z "$BASE_SHA" || -z "$HEAD_SHA" ]] ||
+            ! git diff --name-only --no-renames -z "$comparison" -- > "$changed_files"; then
             echo 'Could not compare commits. Running verification.'
             echo 'check=true' >> "$GITHUB_OUTPUT"
             exit 0
