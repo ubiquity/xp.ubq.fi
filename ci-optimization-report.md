@@ -6,8 +6,8 @@
 - [x] Establish the locally runnable verification commands.
 - [x] Add an always-reported, path-gated PR workflow.
 - [x] Limit automatic deploys to deploy-relevant changes and bound runner time.
-- [ ] Validate workflow syntax, gating, and verification locally.
-- [ ] Record the savings estimate and owner follow-up.
+- [x] Validate workflow syntax, gating, and verification locally.
+- [x] Record the savings estimate and owner follow-up.
 
 ## Baseline inventory
 
@@ -37,3 +37,28 @@ The manual workflow example `.github/reference-workflows/collect-results.yml` is
 ## Deploy
 
 Automatic Cloudflare runs skip pushes confined to the root README, the existing project docs, and this report. The deploy filter enumerates these nine paths so a 300-file GitHub filter window cannot consist entirely of ignored paths on a mixed push. Manual dispatch always remains available. Automatic and manual deploys share a concurrency group that lets the active run finish. GitHub can supersede a pending run in this group. The `deploy` job uses a shallow checkout without persisted credentials, a ten-minute timeout on `ubuntu-latest`, and the same download caches as `check`. The install, build, asset assembly, publishing command, Wrangler version, and credential conditions match the starting workflow.
+
+## Gating examples
+
+| Changed files | Pull request | Push to `development` |
+| --- | --- | --- |
+| `README.md` and `docs/tech-context.md` | `changes` runs and `check` reports skipped. | `changes` runs and `check` reports skipped. Cloudflare Deploy has no run. |
+| `src/main.ts` | `changes` and `check` run. | `changes`, `check`, and `deploy` run. |
+| `.github/workflows/ci.yml` | `changes` and `check` run. | `changes`, `check`, and `deploy` run. |
+
+Cloudflare Deploy has no PR trigger. New documentation paths still trigger automatic deployment until explicitly listed in the deploy filter. Manual dispatch schedules `deploy` regardless of changed paths.
+
+## Validation
+
+- `actionlint .github/workflows/*.yml` exited 0 with no diagnostics for both workflow files. The executable was installed from the official actionlint 1.7.12 release, its archive checksum verified, and ShellCheck was available. PyYAML parsed both workflows and the reference YAML. `git diff --check development` passed.
+- The `changes` step ran from the workflow YAML in temporary Git histories. All 18 cases passed, covering the three example change sets on PRs and pushes, a diverging base, lockfiles and shared configuration, source deletes and renames into docs, an empty diff, missing commits and inputs, and a mixed change with over 300 paths and a filename containing a newline. Four local assertions also confirmed the deploy filter's decisions, including that a new Markdown path triggers `deploy`.
+- The `check` shell commands ran verbatim in a fresh checkout. The frozen Bun install, Deno build, both bundle assertions, asset assembly, and Wrangler 4.20.3 dry run all passed. The warm-cache command time was 0.90 seconds, excluding GitHub runner and action setup.
+- The two `deploy` shell steps ran in a separate clean checkout and produced 117 asset files, including the index and worker bundle. The warm-cache command time was 0.47 seconds. GitHub-hosted execution and a live Cloudflare upload were outside local validation.
+
+## Estimated runner minutes saved and owner follow-up
+
+A typical code PR saves **0 runner-minutes** from the filter because `check` still runs. A docs-only PR avoids an estimated **0.20–0.42 runner-minutes** by skipping `check`. The estimate allows 12–25 seconds for the job based on the public job setup times, the local build and dry-run time, and unmeasured action and cache overhead. The detector still runs in both cases. Each ignored push to `development` also avoids about **0.22 runner-minutes** of Cloudflare runner time using the observed 13-second samples, plus the skipped `check` time.
+
+The public PR list shows two PRs into `development` in the preceding 30 days. Both touched files that would run `check`, so that mix projects **0 path-filter minutes saved per month**. At the same PR volume, if one PR were docs-only and merged that month, skipping its two `check` jobs and the deploy would avoid an estimated **0.62–1.05 runner-minutes per month**, before the small detector overhead. These are estimates against running the working verification and deploy on every eligible event. Compared with the starting checkout, adding a working PR gate consumes runner time in exchange for verification that `development` lacked. Standard hosted runner use in public repositories is free under GitHub's published billing rules. [PR list](https://api.github.com/repos/ubiquity/xp.ubq.fi/pulls?state=all&base=development&per_page=30) · [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+
+The check names remain `check` and `deploy`, so the change requires no branch-protection rename, secret change, or other setting change. The full Bun suite and type checker can become CI gates once their starting failures are fixed and the live test has a usable artifact.
